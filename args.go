@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 )
 
 var ErrNotSet = errors.New("option not set")
@@ -30,6 +31,20 @@ func (a *Args) lookup(name string) (string, error) {
 
 func (a *Args) String(name string) (string, error) { return a.lookup(name) }
 
+func (a *Args) Strings(name string) ([]string, error) {
+	v, err := a.lookup(name)
+
+	if err != nil {
+		return nil, err
+	}
+
+	if v == "" {
+		return []string{}, nil
+	}
+
+	return strings.Split(v, ","), nil
+}
+
 func (a *Args) Int(name string) (int, error) {
 	v, err := a.lookup(name)
 	if err != nil {
@@ -38,6 +53,24 @@ func (a *Args) Int(name string) (int, error) {
 	n, err := strconv.Atoi(v)
 	if err != nil {
 		return 0, fmt.Errorf("--%s: expected int, got %q", name, v) // include option name
+	}
+	return n, nil
+}
+
+func (a *Args) Ints(name string) ([]int, error) {
+	v, err := a.lookup(name)
+	if err != nil {
+		return nil, err
+	}
+
+	l := strings.Split(v, ",")
+	n := []int{}
+	for _, s := range l {
+		a, err := strconv.Atoi(s)
+		if err != nil {
+			return nil, fmt.Errorf("--%s: expected int, got %q", name, s)
+		}
+		n = append(n, a)
 	}
 	return n, nil
 }

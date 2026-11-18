@@ -22,6 +22,10 @@ func NewHelpArg() *HelpArg {
 }
 
 func (h *HelpArg) addArgList(n string, a *argDef) {
+	if h == nil {
+		return
+	}
+
 	h.ArgList = append(h.ArgList, ArgElement{
 		Name:        n,
 		Description: a.help,

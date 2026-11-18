@@ -1,0 +1,149 @@
+# ezarg
+
+Go용 가벼운 커맨드라인 인자 파서입니다. 옵션을 선언하고, 파싱하고, 타입별 getter로 값을 꺼내 씁니다.
+
+## 설치
+
+```sh
+go get github.com/SnippetSH/ezarg
+```
+
+## 빠른 시작
+
+```go
+package main
+
+import (
+	"errors"
+	"fmt"
+	"os"
+
+	"github.com/SnippetSH/ezarg"
+)
+
+func main() {
+	p := ezarg.New(ezarg.NewHelpArg())
+
+	p.Add("--dir", ezarg.Short("-d"), ezarg.Arg("<path>"), ezarg.Default("./"), ezarg.Help("working directory"))
+	p.Add("--count", ezarg.Short("-n"), ezarg.Arg("<n>"), ezarg.Required(), ezarg.Help("repeat count"))
+	p.Add("--tags", ezarg.Short("-t"), ezarg.Arg("<a,b,...>"), ezarg.List(), ezarg.Help("tag list"))
+	p.Add("--verbose", ezarg.Short("-v"), ezarg.Flag(), ezarg.Help("verbose output"))
+
+	args, err := p.Parse(os.Args[1:])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		p.Helper.PrintArgs()
+		os.Exit(2)
+	}
+
+	dir, _ := args.String("dir")
+	count, err := args.Int("count")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(2)
+	}
+	verbose, _ := args.Bool("verbose")
+
+	tags, err := args.Strings("tags")
+	if errors.Is(err, ezarg.ErrNotSet) {
+		tags = nil // --tags 를 주지 않음
+	}
+
+	fmt.Printf("dir=%s count=%d verbose=%v tags=%q\n", dir, count, verbose, tags)
+}
+```
+
+```console
+$ app -n 3 --tags a, b, c -v
+dir=./ count=3 verbose=true tags=["a" "b" "c"]
+
+$ app --dir x
+error: missing required option: --count
+  -d,  --dir <path>      working directory
+  -n,  --count <n>       repeat count
+  -t,  --tags <a,b,...>  tag list
+  -v,  --verbose         verbose output
+```
+
+## 옵션 선언
+
+`p.Add(name, opts...)`로 옵션을 등록합니다. `name`은 `-`로 시작해야 하고(예: `--dir`), 같은 이름을 두 번 등록하면 panic이 납니다.
+
+| Option | 설명 |
+| --- | --- |
+| `Short("-d")` | 짧은 이름. `-`까지 포함해서 적습니다. |
+| `Help("...")` | 도움말에 표시할 설명 |
+| `Arg("<path>")` | 도움말에서 옵션 이름 뒤에 붙는 값 표기 |
+| `Default(v)` | 기본값. 어떤 타입이든 `fmt.Sprint`로 문자열로 저장됩니다. |
+| `Required()` | 필수 옵션. 빠지면 `Parse`가 에러를 반환합니다. |
+| `Flag()` | 값을 받지 않는 bool 스위치. 주면 `true`, 기본값은 `false`입니다. |
+| `List()` | 쉼표로 구분된 여러 값을 받습니다. 아래 참고. |
+
+### 리스트 옵션
+
+`List()`로 선언한 옵션은 다음 옵션이 나오기 전까지의 토큰을 모두 모아 쉼표로 나눕니다. 공백과 빈 항목은 제거됩니다.
+
+```sh
+app --tags a, b, c        # ["a" "b" "c"]
+app --tags "a, b,c"       # ["a" "b" "c"]
+app -t a --tags b,c       # ["a" "b" "c"]  (반복하면 이어 붙음)
+```
+
+기본값을 줄 때는 슬라이스가 아니라 쉼표로 이은 문자열을 넘기세요. `Default([]string{"a","b"})`는 `"[a b]"`로 저장됩니다.
+
+```go
+p.Add("--tags", ezarg.List(), ezarg.Default("a,b"))
+```
+
+## 파싱
+
+- `p.Parse(argv []string) (*ezarg.Args, error)`: 보통 `os.Args[1:]`을 넘깁니다.
+- `p.MustParse() *ezarg.Args`: `os.Args`를 파싱하고, 에러가 나면 메시지를 stderr에 출력한 뒤 종료 코드 2로 끝냅니다. **인자가 하나도 없으면 `nil`을 반환하니** 사용 전에 확인하세요.
+
+`Parse`가 에러를 반환하는 경우는 다음과 같습니다.
+
+- 등록하지 않은 옵션: `unknown option: --foo`
+- 옵션이 아닌 인자: `unexpected argument: foo`
+- 값이 필요한 옵션에 값이 없음: `option --dir needs a value ...`
+- 필수 옵션이 빠짐: `missing required option: --count`
+
+## 값 읽기
+
+getter에는 앞의 `-`를 뺀 긴 이름을 넘깁니다(`"dir"`, `"tags"`).
+
+| 메서드 | 반환 타입 |
+| --- | --- |
+| `String(name)` | `string` |
+| `Int(name)` | `int` |
+| `Bool(name)` | `bool` |
+| `Strings(name)` | `[]string` (`List()` 옵션용) |
+
+- 값도 기본값도 없는 옵션은 `ezarg.ErrNotSet`을 감싼 에러를 반환합니다. `errors.Is(err, ezarg.ErrNotSet)`로 확인하세요.
+- 등록하지 않은 이름을 넘기면 `undefined option` 에러를 반환합니다.
+- 타입 변환에 실패하면 `--count: expected int, got "abc"`처럼 옵션 이름이 포함된 에러를 반환합니다.
+
+## 도움말
+
+`New`에 `NewHelpArg()`를 넘기면 등록한 옵션 목록이 쌓이고, `p.Helper.PrintArgs()`로 stdout에 출력할 수 있습니다. `-h`/`--help`를 자동으로 처리하지는 않으니 필요하면 `Flag()`로 직접 등록하세요.
+
+```go
+p.Add("--help", ezarg.Short("-h"), ezarg.Flag(), ezarg.Help("show help"))
+// ...
+if h, _ := args.Bool("help"); h {
+	p.Helper.PrintArgs()
+	os.Exit(0)
+}
+```
+
+`New()`를 인자 없이 호출해도 되지만, 이때 `p.Helper`는 `nil`이고 `PrintArgs()`는 아무것도 출력하지 않습니다.
+
+## 제약 사항
+
+- `--name=value` 형식은 지원하지 않습니다. `--name value`로 쓰세요.
+- 위치 인자(positional arguments)는 지원하지 않습니다.
+- `-`로 시작하는 값(예: 음수 `-1`)은 옵션으로 해석됩니다.
+- 리스트 항목 안에 쉼표를 넣을 수 없습니다.
+
+## License
+
+[LICENSE](LICENSE)를 참고하세요.

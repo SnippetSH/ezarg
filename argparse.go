@@ -45,7 +45,11 @@ func usageLine(v *argDef) string {
 	if v.short != "" {
 		short = v.short + ","
 	}
-	return fmt.Sprintf("  %-4s --%s <path>  %s", short, v.name, v.help)
+	arg := v.arg
+	if arg == "" {
+		arg = "<value>"
+	}
+	return fmt.Sprintf("  %-4s --%s %s  %s", short, v.name, arg, v.help)
 }
 
 func (p *Parser) Parse(argv []string) (*Args, error) {
@@ -68,6 +72,25 @@ func (p *Parser) Parse(argv []string) (*Args, error) {
 		if v.isFlag {
 			vals[v.name] = "true"
 			continue
+		}
+
+		if v.isList {
+			var items []string
+			for i+1 < len(argv) && !isOption(argv[i+1]) {
+				i++
+				for _, s := range strings.Split(argv[i], ",") {
+					if s = strings.TrimSpace(s); s != "" {
+						items = append(items, s)
+					}
+				}
+			}
+			if len(items) > 0 {
+				if prev := vals[v.name]; prev != "" {
+					items = append([]string{prev}, items...)
+				}
+				vals[v.name] = strings.Join(items, ",")
+				continue
+			}
 		}
 
 		if i+1 < len(argv) && !isOption(argv[i+1]) {
