@@ -1,4 +1,4 @@
-package argparse
+package ezarg
 
 import (
 	"fmt"
