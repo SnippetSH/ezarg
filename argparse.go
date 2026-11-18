@@ -10,9 +10,17 @@ type Parser struct {
 	byName  map[string]*argDef
 	byShort map[string]*argDef
 	reqVec  []*argDef
+
+	Helper *HelpArg
 }
 
-func New() *Parser { return &Parser{byName: map[string]*argDef{}, byShort: map[string]*argDef{}} }
+func New(helps ...*HelpArg) *Parser {
+	p := &Parser{byName: map[string]*argDef{}, byShort: map[string]*argDef{}}
+	if len(helps) == 1 {
+		p.Helper = helps[0]
+	}
+	return p
+}
 
 func isOption(tok string) bool {
 	return strings.HasPrefix(tok, "-") && len(tok) > 1
@@ -109,6 +117,7 @@ func (p *Parser) Add(name string, opts ...Option) {
 	}
 
 	p.byName[name] = a
+	p.Helper.addArgList(name, a)
 }
 
 func (p *Parser) MustParse() *Args {

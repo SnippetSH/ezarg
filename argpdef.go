@@ -9,6 +9,7 @@ type argDef struct {
 	short    string
 	help     string
 	def      string
+	arg      string
 	hasShort bool
 	hasDef   bool
 	required bool
@@ -20,6 +21,7 @@ type Option func(*argDef)
 func Help(s string) Option  { return func(a *argDef) { a.help = s } }
 func Required() Option      { return func(a *argDef) { a.required = true } }
 func Short(s string) Option { return func(a *argDef) { a.short, a.hasShort = s, true } }
+func Arg(s string) Option   { return func(a *argDef) { a.arg = s } }
 
 // store any values as a string; conversion happens in getters.
 func Default(v any) Option {
