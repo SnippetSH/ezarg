@@ -1,0 +1,37 @@
+package argparse
+
+import (
+	"fmt"
+)
+
+type argDef struct {
+	name     string
+	short    string
+	help     string
+	def      string
+	hasShort bool
+	hasDef   bool
+	required bool
+	isFlag   bool
+}
+
+type Option func(*argDef)
+
+func Help(s string) Option  { return func(a *argDef) { a.help = s } }
+func Required() Option      { return func(a *argDef) { a.required = true } }
+func Short(s string) Option { return func(a *argDef) { a.short, a.hasShort = s, true } }
+
+// store any values as a string; conversion happens in getters.
+func Default(v any) Option {
+	return func(a *argDef) {
+		a.def, a.hasDef = fmt.Sprint(v), true
+	}
+}
+
+// flags marks boolean switch that defaults to false.
+func Flag() Option {
+	return func(a *argDef) {
+		a.isFlag = true
+		a.def, a.hasDef = "false", true
+	}
+}

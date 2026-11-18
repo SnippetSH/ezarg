@@ -1,0 +1,123 @@
+package argparse
+
+import (
+	"fmt"
+	"os"
+	"strings"
+)
+
+type Parser struct {
+	byName  map[string]*argDef
+	byShort map[string]*argDef
+	reqVec  []*argDef
+}
+
+func New() *Parser { return &Parser{byName: map[string]*argDef{}, byShort: map[string]*argDef{}} }
+
+func isOption(tok string) bool {
+	return strings.HasPrefix(tok, "-") && len(tok) > 1
+}
+
+func (p *Parser) getArgDef(s string) (*argDef, error) {
+	a, o := p.byName[s]
+	if o {
+		return a, nil
+	}
+
+	b, o := p.byShort[s]
+	if o {
+		return b, nil
+	}
+
+	return nil, fmt.Errorf("unknown option: %s", s)
+}
+
+func usageLine(v *argDef) string {
+	short := ""
+	if v.short != "" {
+		short = v.short + ","
+	}
+	return fmt.Sprintf("  %-4s --%s <path>  %s", short, v.name, v.help)
+}
+
+func (p *Parser) Parse(argv []string) (*Args, error) {
+	vals := map[string]string{}
+	defined := make(map[string]bool, len(p.byName))
+
+	for i := 0; i < len(argv); i++ {
+		tok := argv[i]
+
+		if !isOption(tok) {
+			return nil, fmt.Errorf("unexpected argument: %s", tok)
+		}
+
+		v, err := p.getArgDef(tok)
+
+		if err != nil {
+			return nil, err
+		}
+
+		if v.isFlag {
+			vals[v.name] = "true"
+			continue
+		}
+
+		if i+1 < len(argv) && !isOption(argv[i+1]) {
+			i++
+			vals[v.name] = argv[i]
+			continue
+		}
+
+		return nil, fmt.Errorf("option %s needs a value (usage: %s)", tok, usageLine(v))
+	}
+
+	for _, a := range p.byName {
+		defined[a.name] = true
+		if _, ok := vals[a.name]; !ok && a.hasDef {
+			vals[a.name] = a.def
+		}
+	}
+
+	for _, req := range p.reqVec {
+		if _, ok := vals[req.name]; !ok {
+			return nil, fmt.Errorf("missing required option: --%s", req.name)
+		}
+	}
+
+	return &Args{vals: vals, defined: defined}, nil
+}
+
+func (p *Parser) Add(name string, opts ...Option) {
+	if !strings.HasPrefix(name, "-") {
+		panic("argparse: option name must start with '-': " + name) // programmer error
+	}
+	if _, dup := p.byName[name]; dup {
+		panic("argparse: duplicate option: " + name)
+	}
+
+	a := &argDef{}
+	for _, o := range opts {
+		o(a)
+	}
+	a.name = strings.TrimLeft(name, "-")
+	if a.required {
+		p.reqVec = append(p.reqVec, a)
+	}
+
+	if a.hasShort {
+		p.byShort[a.short] = a
+	}
+
+	p.byName[name] = a
+}
+
+func (p *Parser) MustParse() *Args {
+	if len(os.Args) <= 1 {
+		return nil
+	}
+	args, err := p.Parse(os.Args[1:])
+	if err != nil {
+		fail(err)
+	}
+	return args
+}
