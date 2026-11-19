@@ -144,9 +144,6 @@ func (p *Parser) Add(name string, opts ...Option) {
 }
 
 func (p *Parser) MustParse() *Args {
-	if len(os.Args) <= 1 {
-		return nil
-	}
 	args, err := p.Parse(os.Args[1:])
 	if err != nil {
 		fail(err)
