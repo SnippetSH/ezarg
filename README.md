@@ -81,7 +81,7 @@ error: missing required option: --count
 
 ### 리스트 옵션
 
-`List()`로 선언한 옵션은 다음 옵션이 나오기 전까지의 토큰을 모두 모아 쉼표로 나눕니다. 공백과 빈 항목은 제거됩니다.
+`List()`로 선언한 옵션은 다음 옵션이 나오기 전까지의 토큰을 모두 모아 쉼표로 나눕니다. 공백과 빈 항목은 제거됩니다. (`AllowPositional()`을 켜면 규칙이 달라집니다. [위치 인자](#위치-인자) 참고.)
 
 ```sh
 app --tags a, b, c        # ["a" "b" "c"]
@@ -95,15 +95,43 @@ app -t a --tags b,c       # ["a" "b" "c"]  (반복하면 이어 붙음)
 p.Add("--tags", ezarg.List(), ezarg.Default("a,b"))
 ```
 
+## 위치 인자
+
+기본적으로 옵션이 아닌 토큰은 `unexpected argument` 에러입니다. 하위 명령(`app model opus`)처럼 위치 인자가 필요하면 파싱 전에 `AllowPositional()`을 호출하세요. 옵션이 아닌 토큰은 순서대로 모여 `args.Positional()`로 꺼낼 수 있습니다.
+
+```go
+p := ezarg.New()
+p.AllowPositional()
+p.Add("--verbose", ezarg.Short("-v"), ezarg.Flag())
+p.Add("--ext", ezarg.Short("-e"), ezarg.List())
+
+args, err := p.Parse(os.Args[1:])
+// ...
+cmd := args.Positional() // []string, 없으면 길이 0
+```
+
+```sh
+app model opus -v        # positional=["model" "opus"]  verbose=true (옵션은 어디에 와도 됨)
+app -e go version        # ext=["go"]  positional=["version"]
+app -e a, b, c x         # ext=["a" "b" "c"]  positional=["x"]
+app -v -- -x y           # verbose=true  positional=["-x" "y"]
+```
+
+켜면 달라지는 점:
+
+- **리스트 옵션:** 첫 토큰은 항상 받고, 그 토큰이 쉼표로 끝날 때만 다음 토큰을 이어서 받습니다. 그래서 `-e go version`의 `version`은 리스트에 들어가지 않습니다. 공백만으로 나눈 `--tags a b c`는 `tags=["a"]`, `positional=["b" "c"]`가 되니 `a,b,c`나 `a, b, c`로 쓰세요.
+- **`--`:** 그 뒤의 토큰은 `-`로 시작해도 전부 위치 인자로 취급합니다. 끄면 `--`는 `unknown option` 에러입니다.
+- **오타:** 잘못 입력한 단어도 에러 없이 위치 인자로 들어갑니다. 위치 인자를 받지 않는 경우라면 `len(args.Positional()) > 0`을 직접 확인하세요.
+
 ## 파싱
 
 - `p.Parse(argv []string) (*ezarg.Args, error)`: 보통 `os.Args[1:]`을 넘깁니다.
-- `p.MustParse() *ezarg.Args`: `os.Args`를 파싱하고, 에러가 나면 메시지를 stderr에 출력한 뒤 종료 코드 2로 끝냅니다. **인자가 하나도 없으면 `nil`을 반환하니** 사용 전에 확인하세요.
+- `p.MustParse() *ezarg.Args`: `os.Args`를 파싱하고, 에러가 나면 메시지를 stderr에 출력한 뒤 종료 코드 2로 끝냅니다.
 
 `Parse`가 에러를 반환하는 경우는 다음과 같습니다.
 
 - 등록하지 않은 옵션: `unknown option: --foo`
-- 옵션이 아닌 인자: `unexpected argument: foo`
+- 옵션이 아닌 인자: `unexpected argument: foo` (`AllowPositional()`을 켜지 않았을 때)
 - 값이 필요한 옵션에 값이 없음: `option --dir needs a value ...`
 - 필수 옵션이 빠짐: `missing required option: --count`
 
@@ -140,7 +168,7 @@ if h, _ := args.Bool("help"); h {
 ## 제약 사항
 
 - `--name=value` 형식은 지원하지 않습니다. `--name value`로 쓰세요.
-- 위치 인자(positional arguments)는 지원하지 않습니다.
+- 위치 인자는 기본적으로 받지 않습니다. `AllowPositional()`로 켤 수 있습니다.
 - `-`로 시작하는 값(예: 음수 `-1`)은 옵션으로 해석됩니다.
 - 리스트 항목 안에 쉼표를 넣을 수 없습니다.
 

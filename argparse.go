@@ -7,9 +7,10 @@ import (
 )
 
 type Parser struct {
-	byName  map[string]*argDef
-	byShort map[string]*argDef
-	reqVec  []*argDef
+	byName          map[string]*argDef
+	byShort         map[string]*argDef
+	reqVec          []*argDef
+	allowPositional bool
 
 	Helper *HelpArg
 }
@@ -21,6 +22,8 @@ func New(helps ...*HelpArg) *Parser {
 	}
 	return p
 }
+
+func (p *Parser) AllowPositional() { p.allowPositional = true }
 
 func isOption(tok string) bool {
 	return strings.HasPrefix(tok, "-") && len(tok) > 1
@@ -55,11 +58,21 @@ func usageLine(v *argDef) string {
 func (p *Parser) Parse(argv []string) (*Args, error) {
 	vals := map[string]string{}
 	defined := make(map[string]bool, len(p.byName))
+	var positional []string
 
 	for i := 0; i < len(argv); i++ {
 		tok := argv[i]
 
+		if p.allowPositional && tok == "--" {
+			positional = append(positional, argv[i+1:]...)
+			break
+		}
+
 		if !isOption(tok) {
+			if p.allowPositional {
+				positional = append(positional, tok)
+				continue
+			}
 			return nil, fmt.Errorf("unexpected argument: %s", tok)
 		}
 
@@ -76,21 +89,27 @@ func (p *Parser) Parse(argv []string) (*Args, error) {
 
 		if v.isList {
 			var items []string
-			for i+1 < len(argv) && !isOption(argv[i+1]) {
+			more := true
+			for more && i+1 < len(argv) && !isOption(argv[i+1]) {
 				i++
 				for _, s := range strings.Split(argv[i], ",") {
 					if s = strings.TrimSpace(s); s != "" {
 						items = append(items, s)
 					}
 				}
-			}
-			if len(items) > 0 {
-				if prev := vals[v.name]; prev != "" {
-					items = append([]string{prev}, items...)
+				if p.allowPositional {
+					more = strings.HasSuffix(strings.TrimSpace(argv[i]), ",")
 				}
-				vals[v.name] = strings.Join(items, ",")
-				continue
 			}
+
+			if len(items) == 0 {
+				return nil, fmt.Errorf("option %s needs a value (usage: %s)", tok, usageLine(v))
+			}
+			if prev := vals[v.name]; prev != "" {
+				items = append([]string{prev}, items...)
+			}
+			vals[v.name] = strings.Join(items, ",")
+			continue
 		}
 
 		if i+1 < len(argv) && !isOption(argv[i+1]) {
@@ -115,7 +134,7 @@ func (p *Parser) Parse(argv []string) (*Args, error) {
 		}
 	}
 
-	return &Args{vals: vals, defined: defined}, nil
+	return &Args{vals: vals, defined: defined, positional: positional}, nil
 }
 
 func (p *Parser) Add(name string, opts ...Option) {

@@ -11,8 +11,9 @@ import (
 var ErrNotSet = errors.New("option not set")
 
 type Args struct {
-	vals    map[string]string
-	defined map[string]bool
+	vals       map[string]string
+	defined    map[string]bool
+	positional []string
 }
 
 func (a *Args) lookup(name string) (string, error) {
@@ -28,6 +29,8 @@ func (a *Args) lookup(name string) (string, error) {
 	}
 	return v, nil
 }
+
+func (a *Args) Positional() []string { return a.positional }
 
 func (a *Args) String(name string) (string, error) { return a.lookup(name) }
 
