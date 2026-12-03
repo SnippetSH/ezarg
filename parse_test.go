@@ -161,3 +161,58 @@ func TestParseListEmptyValue(t *testing.T) {
 		}
 	}
 }
+
+func TestParseValueStartingWithDash(t *testing.T) {
+	newParser := func() *ezarg.Parser {
+		p := basicTest()
+		p.AllowPositional()
+		p.Add("--context", ezarg.Short("-c"))
+		p.Add("--tags", ezarg.Short("-t"), ezarg.List())
+		p.Add("--verbose", ezarg.Short("-v"), ezarg.Flag())
+		return p
+	}
+
+	ok := []struct {
+		name string
+		argv []string
+		want string
+	}{
+		{"dash value", []string{"-c", "-fix the bug"}, "-fix the bug"},
+		{"negative number", []string{"--context", "-5"}, "-5"},
+		{"inline long", []string{"--context=-v is not a flag here"}, "-v is not a flag here"},
+		{"inline short", []string{"-c=a=b"}, "a=b"},
+	}
+	for _, tt := range ok {
+		t.Run(tt.name, func(t *testing.T) {
+			args, err := newParser().Parse(tt.argv)
+			if err != nil {
+				t.Fatalf("Parse(%q) error: %v", tt.argv, err)
+			}
+			if got, _ := args.String("context"); got != tt.want {
+				t.Errorf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+
+	args, err := newParser().Parse([]string{"--tags=a,b", "-t", "c"})
+	if err != nil {
+		t.Fatalf("inline list: %v", err)
+	}
+	if got, _ := args.Strings("tags"); !reflect.DeepEqual(got, []string{"a", "b", "c"}) {
+		t.Errorf("inline list: got %q", got)
+	}
+
+	for _, argv := range [][]string{
+		{"-c", "-v"}, // a known option is not taken as a value
+		{"-c", "--"}, // nor is the terminator
+		{"-c", "--context=x"},
+		{"--context="},     // empty inline value
+		{"--verbose=true"}, // flags take no value
+		{"--tags="},
+		{"--nope=1"}, // unknown option
+	} {
+		if _, err := newParser().Parse(argv); err == nil {
+			t.Errorf("Parse(%q): expected error", argv)
+		}
+	}
+}

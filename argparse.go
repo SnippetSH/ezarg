@@ -29,6 +29,37 @@ func isOption(tok string) bool {
 	return strings.HasPrefix(tok, "-") && len(tok) > 1
 }
 
+func splitInline(tok string) (name, val string, ok bool) {
+	if i := strings.IndexByte(tok, '='); i > 0 {
+		return tok[:i], tok[i+1:], true
+	}
+	return tok, "", false
+}
+
+func (p *Parser) isKnownOption(tok string) bool {
+	if tok == "--" {
+		return true
+	}
+	if !isOption(tok) {
+		return false
+	}
+
+	name, _, _ := splitInline(tok)
+	_, err := p.getArgDef(name)
+	return err == nil
+}
+
+func splitItems(s string) []string {
+	var items []string
+	for _, it := range strings.Split(s, ",") {
+		if it = strings.TrimSpace(it); it != "" {
+			items = append(items, it)
+		}
+	}
+
+	return items
+}
+
 func (p *Parser) getArgDef(s string) (*argDef, error) {
 	a, o := p.byName[s]
 	if o {
@@ -76,10 +107,33 @@ func (p *Parser) Parse(argv []string) (*Args, error) {
 			return nil, fmt.Errorf("unexpected argument: %s", tok)
 		}
 
-		v, err := p.getArgDef(tok)
+		name, inline, hasInline := splitInline(tok)
+		v, err := p.getArgDef(name)
 
 		if err != nil {
 			return nil, err
+		}
+
+		if hasInline {
+			switch {
+			case v.isFlag:
+				return nil, fmt.Errorf("option %s does not take a value", name)
+			case v.isList:
+				items := splitItems(inline)
+				if len(items) == 0 {
+					return nil, fmt.Errorf("option %s needs a value (usage: %s)", name, usageLine(v))
+				}
+				if prev := vals[v.name]; prev != "" {
+					items = append([]string{prev}, items...)
+				}
+				vals[v.name] = strings.Join(items, ",")
+			default:
+				if inline == "" {
+					return nil, fmt.Errorf("option %s needs a value (usage: %s)", name, usageLine(v))
+				}
+				vals[v.name] = inline
+			}
+			continue
 		}
 
 		if v.isFlag {
@@ -92,11 +146,7 @@ func (p *Parser) Parse(argv []string) (*Args, error) {
 			more := true
 			for more && i+1 < len(argv) && !isOption(argv[i+1]) {
 				i++
-				for _, s := range strings.Split(argv[i], ",") {
-					if s = strings.TrimSpace(s); s != "" {
-						items = append(items, s)
-					}
-				}
+				items = append(items, splitItems(argv[i])...)
 				if p.allowPositional {
 					more = strings.HasSuffix(strings.TrimSpace(argv[i]), ",")
 				}
@@ -112,7 +162,7 @@ func (p *Parser) Parse(argv []string) (*Args, error) {
 			continue
 		}
 
-		if i+1 < len(argv) && !isOption(argv[i+1]) {
+		if i+1 < len(argv) && !p.isKnownOption(argv[i+1]) {
 			i++
 			vals[v.name] = argv[i]
 			continue
