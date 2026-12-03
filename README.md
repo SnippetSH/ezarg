@@ -123,6 +123,33 @@ app -v -- -x y           # verbose=true  positional=["-x" "y"]
 - **`--`:** 그 뒤의 토큰은 `-`로 시작해도 전부 위치 인자로 취급합니다. 끄면 `--`는 `unknown option` 에러입니다.
 - **오타:** 잘못 입력한 단어도 에러 없이 위치 인자로 들어갑니다. 위치 인자를 받지 않는 경우라면 `len(args.Positional()) > 0`을 직접 확인하세요.
 
+## 값 넘기는 방법
+
+값은 다음 토큰으로 넘기거나(`--dir x`), `=`로 붙여서 넘길 수 있습니다(`--dir=x`). 짧은 이름도 같습니다(`-d=x`).
+
+```sh
+app --dir=./out -n=3
+app --tags=a,b,c          # ["a" "b" "c"]
+app --tags=a --tags b     # ["a" "b"]  (리스트는 섞어서 반복해도 이어 붙음)
+app --dir=                # 에러: 값이 비어 있음
+app --verbose=true        # 에러: Flag()는 값을 받지 않음
+```
+
+`=`는 첫 번째 것만 기준으로 나누므로 `--opt=a=b`의 값은 `a=b`입니다.
+
+### `-`로 시작하는 값
+
+일반 옵션(Flag, List가 아닌 옵션)은 다음 토큰이 **등록된 옵션이 아니면** `-`로 시작해도 값으로 받습니다. 그래서 음수나 `-`(stdin 관례) 같은 값을 그대로 넘길 수 있습니다.
+
+```sh
+app -n -1                 # count=-1
+app --dir -               # dir="-"
+app --dir -v              # -v가 등록된 옵션이면 에러: option --dir needs a value
+app --dir=-v              # 이렇게 쓰면 등록된 옵션 이름이라도 값으로 받음
+```
+
+리스트 옵션은 `-`로 시작하는 토큰을 만나면 거기서 멈춥니다. `-`로 시작하는 항목이 필요하면 `--tags=-a,-b`처럼 `=`를 쓰세요.
+
 ## 파싱
 
 - `p.Parse(argv []string) (*ezarg.Args, error)`: 보통 `os.Args[1:]`을 넘깁니다.
@@ -132,7 +159,8 @@ app -v -- -x y           # verbose=true  positional=["-x" "y"]
 
 - 등록하지 않은 옵션: `unknown option: --foo`
 - 옵션이 아닌 인자: `unexpected argument: foo` (`AllowPositional()`을 켜지 않았을 때)
-- 값이 필요한 옵션에 값이 없음: `option --dir needs a value ...`
+- 값이 필요한 옵션에 값이 없음: `option --dir needs a value ...` (`--dir=`처럼 빈 값도 포함)
+- `Flag()` 옵션에 `=`로 값을 줌: `option --verbose does not take a value`
 - 필수 옵션이 빠짐: `missing required option: --count`
 
 ## 값 읽기
@@ -145,6 +173,7 @@ getter에는 앞의 `-`를 뺀 긴 이름을 넘깁니다(`"dir"`, `"tags"`).
 | `Int(name)` | `int` |
 | `Bool(name)` | `bool` |
 | `Strings(name)` | `[]string` (`List()` 옵션용) |
+| `Ints(name)` | `[]int` (`List()` 옵션용) |
 
 - 값도 기본값도 없는 옵션은 `ezarg.ErrNotSet`을 감싼 에러를 반환합니다. `errors.Is(err, ezarg.ErrNotSet)`로 확인하세요.
 - 등록하지 않은 이름을 넘기면 `undefined option` 에러를 반환합니다.
@@ -167,9 +196,10 @@ if h, _ := args.Bool("help"); h {
 
 ## 제약 사항
 
-- `--name=value` 형식은 지원하지 않습니다. `--name value`로 쓰세요.
 - 위치 인자는 기본적으로 받지 않습니다. `AllowPositional()`로 켤 수 있습니다.
-- `-`로 시작하는 값(예: 음수 `-1`)은 옵션으로 해석됩니다.
+- 등록된 옵션 이름과 같은 값(예: `--dir -v`)은 옵션으로 해석됩니다. `--dir=-v`로 쓰세요.
+- 리스트 옵션은 공백으로 이어지는 `-`로 시작하는 항목을 받지 않습니다. `--tags=-a,-b`로 쓰세요.
+- 짧은 옵션 묶음(`-abc`)이나 붙여 쓰기(`-n3`)는 지원하지 않습니다.
 - 리스트 항목 안에 쉼표를 넣을 수 없습니다.
 
 ## License
