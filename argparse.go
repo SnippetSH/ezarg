@@ -152,7 +152,7 @@ func (p *Parser) Parse(argv []string) (*Args, error) {
 				}
 			}
 
-			if len(items) == 0 {
+			if len(items) == 0 && !v.optional {
 				return nil, fmt.Errorf("option %s needs a value (usage: %s)", tok, usageLine(v))
 			}
 			if prev := vals[v.name]; prev != "" {
@@ -162,6 +162,10 @@ func (p *Parser) Parse(argv []string) (*Args, error) {
 			continue
 		}
 
+		if v.optional && (i+1 >= len(argv) || isOption(argv[i+1])) {
+			vals[v.name] = ""
+			continue
+		}
 		if i+1 < len(argv) && !p.isKnownOption(argv[i+1]) {
 			i++
 			vals[v.name] = argv[i]

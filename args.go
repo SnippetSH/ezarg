@@ -65,6 +65,9 @@ func (a *Args) Ints(name string) ([]int, error) {
 	if err != nil {
 		return nil, err
 	}
+	if v == "" {
+		return []int{}, nil
+	}
 
 	l := strings.Split(v, ",")
 	n := []int{}
